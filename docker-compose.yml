@@ -1,0 +1,82 @@
+---
+# Infisical (secrets management) + Postgres + Redis + Caddy, fronting it
+# with real Let's Encrypt TLS via Route53 DNS-01 - no separate reverse-proxy
+# stack needed alongside it (see caddy/ for the custom Route53-plugin build).
+#
+# Persistent data bind-mounts under DATA_DIR - defaults to ./data for
+# standalone testing, point it at durable/shared storage (e.g. the host
+# disk backed by Ceph RBD, if deployed on a PVE-HA-enabled LXC) for
+# anything meant to survive a host rebuild. No CephFS mount needed for this
+# deployment specifically - the RBD-backed disk itself is already
+# Ceph-replicated and reachable from every node, which is the property
+# CephFS bind-mounts exist to provide elsewhere in this project for
+# VMs on non-shared storage.
+#
+# Infisical's own ENCRYPTION_KEY/AUTH_SECRET/DB creds are NOT delivered as
+# file-based secrets like the AWS credentials below - confirmed there's no
+# evidence of Infisical supporting the _FILE convention (unlike Traefik's
+# AWS SDK or dnsweaver, which do), and Infisical's own official self-hosting
+# guide uses a plain .env file for these. .env is gitignored and never
+# committed, same guarantee as everything else here, just via the
+# officially-supported mechanism rather than fighting the grain.
+services:
+  db:
+    image: postgres:18.6-alpine
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=${POSTGRES_USER}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+      - POSTGRES_DB=${POSTGRES_DB}
+    volumes:
+      - ${DATA_DIR:-./data}/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # No persistent volume - Infisical uses Redis for caching/job-queue, not
+  # primary storage (Postgres is the source of truth); their own official
+  # compose file notes Redis data as regenerable.
+  redis:
+    image: redis:8.10.1-alpine
+    restart: unless-stopped
+
+  backend:
+    image: infisical/infisical:v0.162.21
+    restart: unless-stopped
+    environment:
+      - NODE_ENV=production
+      - ENCRYPTION_KEY=${ENCRYPTION_KEY}
+      - AUTH_SECRET=${AUTH_SECRET}
+      - DB_CONNECTION_URI=postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      - REDIS_URL=redis://redis:6379
+      - SITE_URL=https://${SECRETS_HOST}
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
+  caddy:
+    build:
+      context: ./caddy
+    image: docker-infisical-caddy:2.11.4-route53-1.6.2
+    restart: unless-stopped
+    environment:
+      - SECRETS_HOST=${SECRETS_HOST}
+      - AWS_SHARED_CREDENTIALS_FILE=/run/secrets/aws_credentials
+      - AWS_REGION=${AWS_REGION:-us-east-1}
+    secrets:
+      - aws_credentials
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ${DATA_DIR:-./data}/caddy:/data
+    depends_on:
+      - backend
+
+secrets:
+  aws_credentials:
+    file: ./secrets/aws_credentials

@@ -1,0 +1,15 @@
+{
+	# ACME via Route53 DNS-01 - matches how docker-traefik-portainer's
+	# Traefik gets real Let's Encrypt certs, just via Caddy's built-in ACME
+	# instead of a Docker-labels-driven provider (there's only ever one
+	# backend here, no dynamic service discovery needed). No explicit
+	# access_key_id/secret_access_key here - the route53 plugin uses the
+	# standard AWS SDK credential chain, which picks up
+	# AWS_SHARED_CREDENTIALS_FILE automatically (same file-based secret as
+	# Traefik uses, not a plain env var - see docker-compose.yml).
+	acme_dns route53
+}
+
+{$SECRETS_HOST} {
+	reverse_proxy backend:8080
+}
