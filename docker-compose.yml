@@ -28,7 +28,11 @@ services:
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
       - POSTGRES_DB=${POSTGRES_DB}
     volumes:
-      - ${DATA_DIR:-./data}/postgres:/var/lib/postgresql/data
+      # Postgres 18+ changed its expected mount point - no longer
+      # /var/lib/postgresql/data (that was the <18 convention), now a
+      # single mount at /var/lib/postgresql, which the image manages a
+      # major-version-specific subdirectory under itself.
+      - ${DATA_DIR:-./data}/postgres:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
       interval: 10s
