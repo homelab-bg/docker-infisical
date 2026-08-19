@@ -67,6 +67,9 @@ services:
       - SECRETS_HOST=${SECRETS_HOST}
       - AWS_SHARED_CREDENTIALS_FILE=/run/secrets/aws_credentials
       - AWS_REGION=${AWS_REGION:-us-east-1}
+      # Optional - skips an automatic by-name zone lookup, same purpose as
+      # Traefik's optional AWS_HOSTED_ZONE_ID in docker-traefik-portainer.
+      - AWS_HOSTED_ZONE_ID=${AWS_HOSTED_ZONE_ID}
     secrets:
       - aws_credentials
     ports:
