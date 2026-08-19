@@ -39,7 +39,7 @@ services:
   # primary storage (Postgres is the source of truth); their own official
   # compose file notes Redis data as regenerable.
   redis:
-    image: redis:8.10.1-alpine
+    image: redis:8.10.0-alpine
     restart: unless-stopped
 
   backend:
