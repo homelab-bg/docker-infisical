@@ -24,7 +24,7 @@ echo "ENCRYPTION_KEY=$(openssl rand -hex 16)" >> .env
 echo "AUTH_SECRET=$(openssl rand -base64 32)" >> .env
 ```
 
-3. **Set the remaining values in `.env`**: `POSTGRES_PASSWORD`, `SECRETS_HOST` (the domain Caddy requests a cert for), `AWS_REGION`.
+3. **Set the remaining values in `.env`**: `SECRETS_HOST` (the domain Caddy requests a cert for), `AWS_REGION`, and `POSTGRES_PASSWORD` - generate the latter with `openssl rand -hex 24`, not `-base64`. It gets embedded directly into `DB_CONNECTION_URI`, and base64's `/`/`+`/`=` characters break the connection string parser (confusingly, as "Invalid URL", not an auth error).
 
 4. **Provide AWS credentials as a secrets file** (not an env var - see [Credentials](#credentials)):
 ```bash
