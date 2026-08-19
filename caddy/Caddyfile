@@ -1,20 +1,33 @@
-{
-	# ACME via Route53 DNS-01 - matches how docker-traefik-portainer's
-	# Traefik gets real Let's Encrypt certs, just via Caddy's built-in ACME
-	# instead of a Docker-labels-driven provider (there's only ever one
-	# backend here, no dynamic service discovery needed). No explicit
-	# access_key_id/secret_access_key here - the route53 plugin uses the
-	# standard AWS SDK credential chain, which picks up
-	# AWS_SHARED_CREDENTIALS_FILE automatically (same file-based secret as
-	# Traefik uses, not a plain env var - see docker-compose.yml).
-	# hosted_zone_id is optional (skips an automatic by-name zone lookup,
-	# same purpose as Traefik's optional AWS_HOSTED_ZONE_ID) - leave
-	# AWS_HOSTED_ZONE_ID unset and this block is simply empty.
-	acme_dns route53 {
-		hosted_zone_id {$AWS_HOSTED_ZONE_ID}
-	}
-}
-
+# Only one site here, so no need for the acme_dns global shorthand (which
+# turned out not to support `resolvers` as a sub-option anyway) - just
+# configure ACME directly on the one site block.
 {$SECRETS_HOST} {
+	tls {
+		# ACME via Route53 DNS-01 - matches how docker-traefik-portainer's
+		# Traefik gets real Let's Encrypt certs, just via Caddy's built-in
+		# ACME instead of a Docker-labels-driven provider. No explicit
+		# access_key_id/secret_access_key here - the route53 plugin uses the
+		# standard AWS SDK credential chain, which picks up
+		# AWS_SHARED_CREDENTIALS_FILE automatically (same file-based secret
+		# as Traefik uses, not a plain env var - see docker-compose.yml).
+		# hosted_zone_id is optional (skips an automatic by-name zone
+		# lookup, same purpose as Traefik's optional AWS_HOSTED_ZONE_ID) -
+		# leave AWS_HOSTED_ZONE_ID unset and this argument is empty.
+		dns route53 {
+			hosted_zone_id {$AWS_HOSTED_ZONE_ID}
+		}
+
+		# Required, not cosmetic: Docker's internal resolver (127.0.0.11)
+		# forwards to this LXC's configured nameservers - our own internal
+		# Technitium servers, which are authoritative for lan.bauer.com.au
+		# and correctly return NXDOMAIN for _acme-challenge records that
+		# only exist in the public Route53-hosted bauer.com.au zone
+		# (split-horizon DNS). Without this, the DNS-01 propagation check
+		# queries our own internal server instead of real public DNS and
+		# times out every time - confirmed live, matches exactly why
+		# Traefik's DNS_RESOLVER override exists in docker-traefik-portainer.
+		resolvers 9.9.9.9
+	}
+
 	reverse_proxy backend:8080
 }
