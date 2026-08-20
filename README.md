@@ -56,6 +56,13 @@ AWS credentials for Caddy's Route53 DNS-01 challenge *are* file-based (`secrets/
 
 `DATA_DIR` defaults to `./data` (local bind mount, fine for standalone testing) - override it in `.env` to point at durable/shared storage for anything meant to survive a host rebuild. If deployed on a Proxmox LXC/VM whose own disk is already on Ceph RBD (shared, replicated storage - what PVE HA requires anyway), the disk itself is already durable and a separate CephFS mount isn't needed on top of it.
 
+## PAM Gateway/Relay support (optional)
+
+Self-hosted PAM Gateways need a Relay to register through, and Infisical's backend rejects
+registering a Relay at a private/internal IP address by default (SSRF protection). Since this
+deployment has no public IP, `ALLOW_INTERNAL_IP_CONNECTIONS=true` is required in `.env` to allow that
+- see the comment there for what else that setting relaxes before enabling it.
+
 ## Why Caddy, custom-built, not a pre-built image
 
 Several pre-built `caddy` + `route53` images exist on Docker Hub. Deliberately not using one: this container terminates TLS in front of a secrets manager, making it one of the more security-sensitive pieces in the stack - trusting an unofficial, personally-maintained image for that is a real supply-chain question, not just a convenience trade-off. `caddy/Dockerfile` uses Caddy's own official `caddy:2.11.4-builder` + `xcaddy` pattern instead, with both the Caddy version and the plugin version pinned explicitly.

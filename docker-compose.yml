@@ -56,6 +56,14 @@ services:
       - DB_CONNECTION_URI=postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
       - REDIS_URL=redis://redis:6379
       - SITE_URL=https://${SECRETS_HOST}
+      # Required for self-hosted PAM Gateways/Relays on a private LAN (no
+      # public IP) - without it, relay registration is rejected with
+      # "private IP addresses are not allowed". Broader than that one use:
+      # also relaxes SSRF/DNS-rebinding protection for App Connections,
+      # Dynamic Secrets, and PKI Certificate Discovery - fine for a
+      # single-operator homelab not currently using those, but reconsider
+      # if this instance ever gets more than one trusted user.
+      - ALLOW_INTERNAL_IP_CONNECTIONS=${ALLOW_INTERNAL_IP_CONNECTIONS}
     depends_on:
       db:
         condition: service_healthy
