@@ -137,6 +137,33 @@ services:
       # would need a fresh enrollment token.
       - ${DATA_DIR:-./data}/relay:/etc/infisical/relays
 
+  # Brokers PAM sessions (e.g. SSH to the PVE nodes) through the relay above -
+  # see homelab-pipeline/SECRETS.md for why this exists. No inbound ports
+  # needed - outbound only, to the relay (2222) and the Infisical platform
+  # (443), same reasoning as the relay's own outbound requirements. Same
+  # official-image + documented-foreground-command pattern as the relay
+  # service - not a separate Gateway image, `gateway start` is a subcommand
+  # of the same CLI.
+  gateway:
+    container_name: docker-infisical-gateway
+    image: infisical/cli:0.43.123
+    restart: unless-stopped
+    command:
+      - gateway
+      - start
+      - ${GATEWAY_NAME}
+      - --enroll-method=token
+      - --token=${GATEWAY_ENROLLMENT_TOKEN}
+      - --target-relay-name=${RELAY_NAME}
+      - --domain=https://${SECRETS_HOST}
+    volumes:
+      # Same reasoning as the relay's volume - persists post-enrollment
+      # credentials so restarts don't need a fresh enrollment token.
+      - ${DATA_DIR:-./data}/gateway:/etc/infisical/gateways
+      # PAM session recordings (SSH command-level audit logs) - the actual
+      # point of routing access through PAM rather than a raw SSH key.
+      - ${DATA_DIR:-./data}/gateway-recordings:/var/lib/infisical/session_recordings
+
 secrets:
   aws_credentials:
     file: ./secrets/aws_credentials

@@ -63,17 +63,27 @@ registering a Relay at a private/internal IP address by default (SSRF protection
 deployment has no public IP, `ALLOW_INTERNAL_IP_CONNECTIONS=true` is required in `.env` to allow that
 - see the comment there for what else that setting relaxes before enabling it.
 
-The Relay itself runs as the `relay` service here, using the official `infisical/cli` image (no
-separate Relay image exists - `relay start` is a subcommand of the same CLI used elsewhere in this
-project). Docker isn't an officially-documented deployment method for the Relay (only systemd/
-foreground CLI execution are) - this combines an official image with the documented foreground-mode
-command rather than an undocumented shortcut. Create the Relay in the UI first (Organization Settings
-> Networking > Gateways), then fill in `RELAY_NAME`/`RELAY_HOST`/`RELAY_ENROLLMENT_TOKEN` in `.env` -
-see the comments there.
+The Relay runs as the `relay` service, and a Gateway as the `gateway` service - both using the
+official `infisical/cli` image (no separate Relay/Gateway image exists; `relay start`/`gateway start`
+are subcommands of the same CLI used elsewhere in this project). Docker isn't an officially-documented
+deployment method for either (only systemd/foreground CLI execution are) - this combines an official
+image with the documented foreground-mode commands rather than an undocumented shortcut.
 
-Gateways themselves (e.g. one enrolled on a host you want PAM SSH access to) aren't part of this
-compose stack - they're installed directly on their target host via `infisical gateway systemd
-install`, since they need to run wherever the thing they're brokering access to actually is.
+Create the Relay in the UI first (Organization Settings > Networking > Gateways - Relays have their
+own section there, separate from Gateways), then fill in `RELAY_NAME`/`RELAY_ENROLLMENT_TOKEN` in
+`.env`. **The Relay's "Host" field in the UI needs to be a real IP or the relay container's own pinned
+name** (`docker-infisical-relay`, matching `container_name` below) - confirmed live: Docker service
+names that aren't already-registered Infisical service hostnames work fine, but `127.0.0.1` doesn't
+(it's self-referential from inside a *different* container, like `backend`, so the platform's
+reachability heartbeat fails against it), and changing the Host value after the Relay has already
+enrolled doesn't retroactively reissue its certificate - wipe `${DATA_DIR}/relay` and re-enroll with a
+fresh token if the Host was wrong the first time.
+
+Then create a Gateway in the UI, point it at that Relay, generate its own enrollment token, and fill
+in `GATEWAY_NAME`/`GATEWAY_ENROLLMENT_TOKEN`. **A Gateway container here can only broker access to
+whatever is network-reachable from wherever this stack itself runs** (e.g. other hosts on the same
+LAN as the secrets LXC) - a Gateway that needs to reach something on a different network segment would
+need to run there instead (same `infisical/cli` pattern, just not necessarily in this repo).
 
 ## Why Caddy, custom-built, not a pre-built image
 
