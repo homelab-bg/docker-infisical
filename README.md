@@ -63,6 +63,18 @@ registering a Relay at a private/internal IP address by default (SSRF protection
 deployment has no public IP, `ALLOW_INTERNAL_IP_CONNECTIONS=true` is required in `.env` to allow that
 - see the comment there for what else that setting relaxes before enabling it.
 
+The Relay itself runs as the `relay` service here, using the official `infisical/cli` image (no
+separate Relay image exists - `relay start` is a subcommand of the same CLI used elsewhere in this
+project). Docker isn't an officially-documented deployment method for the Relay (only systemd/
+foreground CLI execution are) - this combines an official image with the documented foreground-mode
+command rather than an undocumented shortcut. Create the Relay in the UI first (Organization Settings
+> Networking > Gateways), then fill in `RELAY_NAME`/`RELAY_HOST`/`RELAY_ENROLLMENT_TOKEN` in `.env` -
+see the comments there.
+
+Gateways themselves (e.g. one enrolled on a host you want PAM SSH access to) aren't part of this
+compose stack - they're installed directly on their target host via `infisical gateway systemd
+install`, since they need to run wherever the thing they're brokering access to actually is.
+
 ## Why Caddy, custom-built, not a pre-built image
 
 Several pre-built `caddy` + `route53` images exist on Docker Hub. Deliberately not using one: this container terminates TLS in front of a secrets manager, making it one of the more security-sensitive pieces in the stack - trusting an unofficial, personally-maintained image for that is a real supply-chain question, not just a convenience trade-off. `caddy/Dockerfile` uses Caddy's own official `caddy:2.11.4-builder` + `xcaddy` pattern instead, with both the Caddy version and the plugin version pinned explicitly.

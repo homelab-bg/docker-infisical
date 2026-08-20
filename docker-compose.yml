@@ -19,8 +19,13 @@
 # guide uses a plain .env file for these. .env is gitignored and never
 # committed, same guarantee as everything else here, just via the
 # officially-supported mechanism rather than fighting the grain.
+# Container names pinned explicitly rather than left to Compose's default
+# <project>-<service>-<n> pattern - RELAY_HOST references docker-infisical-relay
+# by name below, and stable names matter generally for anything that shells
+# out to `docker exec <name>` or similar.
 services:
   db:
+    container_name: docker-infisical-db
     image: postgres:18.6-alpine
     restart: unless-stopped
     environment:
@@ -43,10 +48,12 @@ services:
   # primary storage (Postgres is the source of truth); their own official
   # compose file notes Redis data as regenerable.
   redis:
+    container_name: docker-infisical-redis
     image: redis:8.10.0-alpine
     restart: unless-stopped
 
   backend:
+    container_name: docker-infisical-backend
     image: infisical/infisical:v0.162.21
     restart: unless-stopped
     environment:
@@ -71,6 +78,7 @@ services:
         condition: service_started
 
   caddy:
+    container_name: docker-infisical-caddy
     build:
       context: ./caddy
     image: docker-infisical-caddy:2.11.4-route53-1.6.2
@@ -91,6 +99,43 @@ services:
       - ${DATA_DIR:-./data}/caddy:/data
     depends_on:
       - backend
+
+  # PAM Gateways register through a Relay - this is that Relay, running the
+  # official infisical/cli image (no separate Relay image exists; `relay
+  # start` is a subcommand of the same CLI installed elsewhere in this
+  # project - see homelab-ci's runner prerequisites). Docker isn't an
+  # officially-documented deployment method for the Relay (only systemd/
+  # foreground CLI execution are), but this combines an official image with
+  # the documented foreground-mode command, not an undocumented workaround.
+  #
+  # RELAY_ENROLLMENT_TOKEN is single-use and expires ~1h after being
+  # generated in the UI (Organization Settings > Networking > Gateways >
+  # your relay > Deployment) - only needed for the very first start;
+  # confirmed the CLI "skips enrollment and uses the stored access token" on
+  # every restart after that, so the token can stay in .env harmlessly once
+  # consumed (it's already spent - retype a new one only if this is
+  # completely re-enrolled from scratch).
+  relay:
+    container_name: docker-infisical-relay
+    image: infisical/cli:0.43.123
+    restart: unless-stopped
+    command:
+      - relay
+      - start
+      - --enroll-method=token
+      - --token=${RELAY_ENROLLMENT_TOKEN}
+      - --name=${RELAY_NAME}
+      - --host=docker-infisical-relay
+      - --type=instance
+      - --domain=https://${SECRETS_HOST}
+    ports:
+      - "2222:2222" # inbound from Gateways
+      - "8443:8443" # inbound from the Infisical platform itself
+    volumes:
+      # Persists the post-enrollment credentials the CLI stores after first
+      # successful enrollment - without this, every container recreation
+      # would need a fresh enrollment token.
+      - ${DATA_DIR:-./data}/relay:/etc/infisical/relays
 
 secrets:
   aws_credentials:
